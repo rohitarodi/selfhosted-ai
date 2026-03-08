@@ -1,0 +1,12 @@
+# Environment
+.env
+
+# Data (contains personal data)
+data/
+
+# Backups
+backups/
+
+# OS
+.DS_Store
+Thumbs.db

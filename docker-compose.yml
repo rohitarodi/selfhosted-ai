@@ -1,0 +1,115 @@
+name: selfhosted-ai
+
+services:
+
+  # -----------------------------------------------
+  # 🤖 OpenClaw - AI Assistant (Jarvis)
+  # -----------------------------------------------
+  openclaw:
+    image: ghcr.io/openclaw/openclaw:latest
+    container_name: openclaw
+    restart: unless-stopped
+    init: true
+    ports:
+      - "18789:18789"   # WebChat UI
+      - "18790:18790"   # WebSocket
+      - "18792:18792"   # Browser relay
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      HOME: /home/node
+      TERM: xterm-256color
+    volumes:
+      - ./data/openclaw/config:/home/node/.openclaw
+      - ./data/openclaw/workspace:/home/node/.openclaw/workspace
+    networks:
+      - selfhosted-ai
+
+  # -----------------------------------------------
+  # 📓 Obsidian - Note Taking
+  # -----------------------------------------------
+  obsidian:
+    image: lscr.io/linuxserver/obsidian:latest
+    container_name: obsidian
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "3000:3000"     # HTTP UI
+      - "3001:3001"     # HTTPS UI
+      - "27124:27124"   # Local REST API
+    volumes:
+      - ./data/obsidian:/config
+    shm_size: "1gb"
+    networks:
+      - selfhosted-ai
+
+  # -----------------------------------------------
+  # 🗄️ CouchDB - Obsidian LiveSync Database
+  # -----------------------------------------------
+  couchdb:
+    image: couchdb:latest
+    container_name: couchdb
+    restart: unless-stopped
+    environment:
+      COUCHDB_USER: ${COUCHDB_USER:-admin}
+      COUCHDB_PASSWORD: ${COUCHDB_PASSWORD}
+    ports:
+      - "5984:5984"
+    volumes:
+      - ./data/couchdb:/opt/couchdb/data
+    networks:
+      - selfhosted-ai
+
+  # -----------------------------------------------
+  # 🔐 WireGuard VPN
+  # -----------------------------------------------
+  wireguard:
+    image: ghcr.io/wg-easy/wg-easy:latest
+    container_name: wireguard
+    restart: unless-stopped
+    environment:
+      LANG: en
+      WG_HOST: ${WG_HOST}
+      PASSWORD_HASH: ${WG_PASSWORD}
+      WG_DEFAULT_ADDRESS: ${WG_DEFAULT_ADDRESS:-10.8.0.x}
+      WG_DEFAULT_DNS: ${WG_DEFAULT_DNS:-1.1.1.1}
+      WG_ALLOWED_IPS: ${WG_ALLOWED_IPS:-0.0.0.0/0}
+    ports:
+      - "51820:51820/udp"   # WireGuard VPN
+      - "51821:51821/tcp"   # Web UI
+    volumes:
+      - ./data/wireguard:/etc/wireguard
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    sysctls:
+      - net.ipv4.conf.all.src_valid_mark=1
+      - net.ipv4.ip_forward=1
+    networks:
+      - selfhosted-ai
+
+  # -----------------------------------------------
+  # 🌐 Nginx Proxy Manager - Reverse Proxy + SSL
+  # -----------------------------------------------
+  nginx:
+    image: jc21/nginx-proxy-manager:latest
+    container_name: nginx-proxy-manager
+    restart: unless-stopped
+    ports:
+      - "80:80"       # HTTP
+      - "443:443"     # HTTPS
+      - "8181:81"     # Admin UI
+    volumes:
+      - ./data/nginx/data:/data
+      - ./data/nginx/letsencrypt:/etc/letsencrypt
+    networks:
+      - selfhosted-ai
+
+networks:
+  selfhosted-ai:
+    name: selfhosted-ai
+    driver: bridge
